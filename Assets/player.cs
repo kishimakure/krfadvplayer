@@ -17,6 +17,8 @@ using Newtonsoft.Json.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine.EventSystems;
+using System.Numerics;
+
 #if !UNITY_EDITOR
 using UnityEngine.Rendering;
 using UnityEngine.Scripting;
@@ -1058,6 +1060,10 @@ public class CharaProperties
     public Vector2 RotateCenter;
     public float HDRFactor;
     public bool IsMotMoving;
+    public bool IsShakeMoving;
+    public Vector2 ShakeBase;
+    public bool MotMove;
+    public bool Shake;
 }
 public class player : MonoBehaviour
 {
@@ -4466,20 +4472,30 @@ public class player : MonoBehaviour
         float timeElapsed;
         List<advmoParams_Datas> datas = param.m_Datas;
         CharaProperties charaProperties = charaPropertiesDict[ADVCharaID];
-        float finalx = charaProperties.MotOffset[0];
-        float finaly = charaProperties.MotOffset[1];
+        charaProperties.MotOffset = Vector2.zero;
+        float finalx = charaProperties.MotOffset.x;
+        float finaly = charaProperties.MotOffset.y;
         float finalscale = 1;
+        bool keepMotOffset = false;
+        int moveCount = 0;
         for (int i = 0; i < datas.Count; i++)
         {
             timeElapsed = 0f;
             if (datas[i].m_Action == 1)
             {
-                Vector2 start = charaProperties.MotOffset;
+                charaProperties.MotMove = true;
+                Vector2 start = charaProperties.IsShakeMoving ? (charaProperties.ShakeBase + charaProperties.ShakeOffset - charaProperties.Position) : charaProperties.MotOffset;
+                if (moveCount == 0 && charaProperties.Shake)
+                {
+                    start = charaProperties.ShakeBase + charaProperties.ShakeOffset - charaProperties.Position;
+                }
+                moveCount++;
                 float endx = datas[i].m_X;
                 float endy = datas[i].m_Y;
-                finalx = endx + start.x;
-                finaly = endy + start.y;
+                finalx = endx;
+                finaly = endy;
                 charaProperties.IsMotMoving = false;
+                keepMotOffset = false;
                 yield return null;
                 charaProperties.IsMotMoving = true;
                 while (timeElapsed < datas[i].m_Duration)
@@ -4494,10 +4510,12 @@ public class player : MonoBehaviour
             }
             else if (datas[i].m_Action == 2)
             {
+                charaProperties.MotMove = false;
                 charaProperties.IsMotMoving = false;
                 float start = charaProperties.Scale;
                 float endx = datas[i].m_X;
-                finalscale = endx;
+                finalscale = 1;
+                keepMotOffset = false;
                 yield return null;
                 while (timeElapsed < datas[i].m_Duration)
                 {
@@ -4510,15 +4528,14 @@ public class player : MonoBehaviour
             }
             else
             {
-                while (timeElapsed < datas[i].m_Duration)
-                {
-                    timeElapsed += Time.deltaTime;
-                    yield return null;
-                }
-            }
+                charaProperties.MotMove = false;
+                charaProperties.IsMotMoving = false;
+                keepMotOffset = true;
+            }   
         }
+        charaProperties.MotMove = false;
         charaProperties.IsMotMoving = false;
-        charaProperties.MotOffset = new Vector2(finalx, finaly);
+        charaProperties.MotOffset = keepMotOffset ? new Vector2(finalx, finaly) : Vector2.zero;
         charaProperties.Scale = finalscale;
         isUpdateCharaPosition.Add(ADVCharaID);
         CharaMotioning.RemoveAll(item => item == ADVCharaID);
@@ -6783,6 +6800,8 @@ public class player : MonoBehaviour
     private IEnumerator ShakeCharaCoroutine(string ADVCharaID, int ShakeType, float time)
     {
         CharaProperties charaProperties = charaPropertiesDict[ADVCharaID];
+        charaProperties.ShakeBase = charaProperties.Position + (charaProperties.IsMotMoving ? charaProperties.MotOffset : Vector2.zero);
+        charaProperties.Shake = true;
         yield return null;
         float timeElapsed = 0f;
         int a = ShakeType % 3;
@@ -6794,6 +6813,7 @@ public class player : MonoBehaviour
         while (timeElapsed < time)
         {
             timeElapsed += Time.deltaTime;
+            charaProperties.IsShakeMoving = false;
             if (Math.Floor(timeElapsed / 0.1f) > count)
             {
                 count++;
@@ -6812,16 +6832,19 @@ public class player : MonoBehaviour
                 }
                 charaProperties.ShakeOffset = new Vector2(X, Y);
                 isUpdateCharaPosition.Add(ADVCharaID);
+                charaProperties.IsShakeMoving = true;
             }
             if (ShakeStopping)
             {
                 charaProperties.ShakeOffset = new Vector2(0f, 0f);
+                charaProperties.Shake = false;
                 isUpdateCharaPosition.Add(ADVCharaID);
                 yield break;
             }
             yield return null;
         }
         charaProperties.ShakeOffset = new Vector2(0f, 0f);
+        charaProperties.Shake = false;
         isUpdateCharaPosition.Add(ADVCharaID);
     }
     private IEnumerator StoppingShake()
@@ -10141,8 +10164,26 @@ public class player : MonoBehaviour
         double b = -Math.Sin(charaProperties.Angle * Mathf.Deg2Rad);
         double dx = charaProperties.RotateCenter.x * a - charaProperties.RotateCenter.y * b;
         double dy = charaProperties.RotateCenter.y * a + charaProperties.RotateCenter.x * b;
-        float x = (float)dx + GetCharaParamsPose(ADVCharaID).m_OffsetX + charaProperties.Position.x + charaProperties.MotOffset.x + charaProperties.ShakeOffset.x * (charaProperties.IsMotMoving ? 0f : 1f);
-        float y = (float)dy + GetCharaParamsPose(ADVCharaID).m_OffsetY + charaProperties.Position.y + charaProperties.MotOffset.y + charaProperties.ShakeOffset.y * (charaProperties.IsMotMoving ? 0f : 1f);
+        Vector2 itweenOffset = Vector2.zero;
+        if(charaProperties.IsMotMoving)
+        {
+            itweenOffset = charaProperties.MotOffset + charaProperties.Position;
+        }
+        else if(charaProperties.IsShakeMoving)
+        {
+            itweenOffset = charaProperties.ShakeOffset + charaProperties.ShakeBase;
+        }else if(charaProperties.MotMove)
+        {
+            itweenOffset = charaProperties.MotOffset + charaProperties.Position;
+        }else if(charaProperties.Shake)
+        {
+            itweenOffset = charaProperties.ShakeOffset + charaProperties.ShakeBase;
+        }else
+        {
+            itweenOffset = charaProperties.MotOffset + charaProperties.Position;
+        }
+        float x = (float)dx + GetCharaParamsPose(ADVCharaID).m_OffsetX + itweenOffset.x;
+        float y = (float)dy + GetCharaParamsPose(ADVCharaID).m_OffsetY + itweenOffset.y;
         rectTransform.anchoredPosition = new Vector3(x, y + 10000f, 0f);
         rectTransform.localRotation = Quaternion.Euler(0f, 0f, charaProperties.Angle);
         rectTransform.localScale = new Vector3(charaProperties.Scale, charaProperties.Scale, 1f);
