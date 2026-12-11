@@ -17,7 +17,6 @@ using Newtonsoft.Json.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using UnityEngine.EventSystems;
-using System.Numerics;
 
 #if !UNITY_EDITOR
 using UnityEngine.Rendering;

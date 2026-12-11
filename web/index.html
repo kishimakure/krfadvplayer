@@ -538,11 +538,11 @@
                 clearTimeout(_errorTimer);
                 const val = parseInt(inputAdvId.value, 10);
                 if (!Number.isFinite(val) || val <= 0) {
-                    showAdvError('Invalid ADVID');
+                    showAdvError('Invalid AdvID');
                     return;
                 }
                 if (getAllAdvIds().indexOf(val) === -1) {
-                    showAdvError('ADVID ' + val + ' not found');
+                    showAdvError('AdvID ' + val + ' not found');
                     return;
                 }
                 if (selectedAdvs.indexOf(val) > 5) {

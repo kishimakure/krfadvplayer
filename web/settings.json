@@ -8,9 +8,9 @@
         { "value": 2560, "label": "Ultra (2560px)" }
     ],
     "FrameRate": [
-        { "value": 30,  "label": "30 FPS" },
+        { "value": 30,  "label": "30 FPS", "default": true },
         { "value": 60,  "label": "60 FPS" },
-        { "value": -1,  "label": "Unlimited", "default": true }
+        { "value": -1,  "label": "Unlimited" }
     ],
     "AspectRatio": [
         { "value": 0, "label": "Free" },
